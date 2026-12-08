@@ -144,10 +144,11 @@ main { padding: 24px; }
 .funnel li:last-child .fbar { background: var(--green-soft); color: var(--green); }
 
 /* pipeline board */
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(208px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: start; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(184px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: start; }
 .column { background: #edf0f3; border-radius: var(--radius); padding: 10px; min-height: 360px; display: flex; flex-direction: column; gap: 8px; transition: background .15s; }
 .column.over { background: var(--yellow-soft); outline: 2px dashed #e3bd1d; outline-offset: -2px; }
-.column header { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px; }
+.column header { display: flex; flex-direction: column; gap: 1px; padding: 2px 4px; }
+.column header .small { white-space: nowrap; }
 .column h2 { font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
 .count { background: var(--surface); border-radius: 99px; padding: 0 7px; font-size: 12px; color: var(--muted); }
 .column.won h2 { color: var(--green); }
@@ -158,9 +159,17 @@ main { padding: 24px; }
 .deal-card:hover { border-color: #c5ccd4; }
 .deal-card.dragging { opacity: .4; }
 .deal-card footer { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.deal-card footer .small { white-space: nowrap; }
 .deal-card .value { font-weight: 800; font-variant-numeric: tabular-nums; margin-right: auto; }
 .column.won .deal-card .value { color: var(--green); }
 .column.lost .deal-card { opacity: .7; }
+.move-select { display: none; margin-top: 8px; padding: 5px 8px; font-size: 13px; font-weight: 600; background: var(--bg); }
+.hint-touch { display: none; }
+@media (pointer: coarse), (hover: none), (max-width: 760px) {
+  .move-select { display: block; }
+  .hint-mouse { display: none; }
+  .hint-touch { display: inline; }
+}
 .drop-slot { height: 6px; background: #e3bd1d; border-radius: 99px; margin: 2px 0; }
 .column-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 24px 0; border: 1px dashed #cfd6dd; border-radius: 8px; margin: 0; }
 

@@ -37,6 +37,13 @@ export function nextSlot(tomorrow = false, now = new Date()) {
   return localInput(d);
 }
 
+/** "8 Dec" this year, "8 Dec 2025" otherwise: for tight spaces like board cards. */
+export function shortDate(value: string | null | undefined) {
+  if (!value) return "—";
+  const d = new Date(value);
+  return d.getFullYear() === new Date().getFullYear() ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : date(value);
+}
+
 export function ago(value: string | null | undefined) {
   if (!value) return "";
   const s = (Date.now() - Date.parse(value)) / 1000;

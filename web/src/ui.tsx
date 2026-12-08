@@ -97,10 +97,10 @@ export function Bar({ value, max, tone = "" }: { value: number; max: number; ton
   return <span className={`bar ${tone}`}><i style={{ width: `${max ? Math.max(2, (value / max) * 100) : 0}%` }} /></span>;
 }
 
-export function Logo({ size = 28 }: { size?: number }) {
+export function Logo({ size = 28, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="#101418" />
+      <rect width="32" height="32" rx="8" fill={onDark ? "#262e36" : "#101418"} stroke={onDark ? "#3a444f" : "none"} />
       <path d="M9 23V9h7.2c3 0 4.8 1.5 4.8 3.7 0 1.5-.9 2.6-2.2 3 1.7.3 2.9 1.6 2.9 3.4 0 2.5-2 3.9-5.2 3.9H9z" fill="#ffd84a" />
       <circle cx="24.5" cy="23" r="1.8" fill="#ffd84a" />
     </svg>
