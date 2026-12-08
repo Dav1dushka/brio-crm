@@ -173,7 +173,9 @@ async def move_deal(deal_id: UUID, body: DealMove, c: Ctx = Depends(ctx)):
             )
             await c.audit(conn, "deal", deal_id, "moved", {"stage": [str(before["stage_id"]), str(stage["id"])]})
         deal = await load(conn, deal_id)
-        await c.notify(conn, "deal.moved", id=str(deal_id), title=deal["title"], stage=stage["name"], kind=stage["kind"], version=deal["version"])
+        await c.notify(
+            conn, "deal.moved", id=str(deal_id), title=deal["title"], stage=stage["name"], stage_kind=stage["kind"], version=deal["version"]
+        )
     return deal
 
 

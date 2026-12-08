@@ -92,14 +92,19 @@ async def refresh(body: RefreshIn, p: asyncpg.Pool = Depends(pool)):
         )
         if not row or row["expires_at"] < datetime.now(UTC) or not row["active"]:
             raise HTTPException(401, "sign in again")
-        if row["revoked_at"] is not None:
+        reused = row["revoked_at"] is not None
+        if reused:
             # a token that was already swapped is being used again: it was stolen, or the client is confused.
             # Revoke the whole family so whoever holds the newest token has to sign in again too.
+            # (No raise inside the transaction: that would roll the revocation back.)
             await conn.execute("UPDATE refresh_tokens SET revoked_at = now() WHERE family = $1 AND revoked_at IS NULL", row["family"])
-            raise HTTPException(401, "sign in again")
-        await conn.execute("UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1", row["id"])
-        user = await conn.fetchrow("SELECT * FROM users WHERE id = $1", row["user_id"])
-        return await issue_tokens(conn, user, family=row["family"])
+        else:
+            await conn.execute("UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1", row["id"])
+            user = await conn.fetchrow("SELECT * FROM users WHERE id = $1", row["user_id"])
+            tokens = await issue_tokens(conn, user, family=row["family"])
+    if reused:
+        raise HTTPException(401, "sign in again")
+    return tokens
 
 
 @router.post("/logout", status_code=204, summary="Revoke this device's refresh tokens")
