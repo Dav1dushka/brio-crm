@@ -208,6 +208,7 @@ function Activities({ dealId, activities, onChange }: { dealId: string; activiti
                 <span>{a.subject}</span>
                 <small className="muted">
                   {a.kind !== "note" && !a.done_at && <span className={dueInfo.tone}>{dueInfo.text} · </span>}
+                  {a.done_at && <span>done {date(a.done_at)} · </span>}
                   <Avatar name={a.assignee} size={14} /> {a.assignee} · {a.kind}
                 </small>
               </div>

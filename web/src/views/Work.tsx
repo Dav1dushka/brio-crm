@@ -173,6 +173,8 @@ export function Team() {
 // -- audit log ------------------------------------------------------------------------------
 
 const NOUNS: Record<string, string> = { org: "the organisation", activity: "an activity", invite: "an invite", member: "a member", user: "a member" };
+const KIND: Record<string, string> = { deal: "deal", company: "company", contact: "contact", activity: "activity", user: "member", invite: "an invite for", org: "the organisation" };
+const OPENABLE = new Set(["deal", "company", "contact"]);
 const thing = (entity: string) => NOUNS[entity] ?? `${/^[aeiou]/.test(entity) ? "an" : "a"} ${entity}`;
 
 export function Audit() {
@@ -190,13 +192,17 @@ export function Audit() {
             <li key={a.id}>
               <Avatar name={a.user_name} size={26} />
               <div>
-                <span><b>{a.user_name ?? "someone"}</b> {a.action} {a.action === "imported" ? "contacts from CSV" : thing(a.entity)}{" "}
-                  {(a.entity === "deal" || a.entity === "company" || a.entity === "contact") && a.action !== "deleted" && a.action !== "imported" &&
-                    <button className="link" onClick={() => go(`${a.entity}-${a.entity_id}`)}>open</button>}
+                <span><b>{a.user_name ?? "someone"}</b> {a.action}{" "}
+                  {a.action === "imported" ? "contacts from CSV" : !a.label ? thing(a.entity) : <>
+                    {KIND[a.entity] ?? ""}{" "}
+                    {OPENABLE.has(a.entity) && a.action !== "deleted"
+                      ? <button className="link" onClick={() => go(`${a.entity}-${a.entity_id}`)}>{a.label}</button>
+                      : <b className="label">{a.label}</b>}
+                  </>}
                 </span>
-                {Object.keys(a.changes).length > 0 && (
+                {Object.entries(a.changes).some(([k, v]) => k !== "seed" && !(v === a.label && ["title", "name", "subject", "email"].includes(k))) && (
                   <small className="changes">
-                    {Object.entries(a.changes).filter(([k]) => k !== "seed").map(([k, v]) => (
+                    {Object.entries(a.changes).filter(([k, v]) => k !== "seed" && !(v === a.label && ["title", "name", "subject", "email"].includes(k))).map(([k, v]) => (
                       <span key={k}>{k.replace(/_cents$/, "").replace(/_id$/, "").replace(/_/g, " ")}: {Array.isArray(v) && v.length === 2 ? <><s>{show(k, v[0])}</s> → {show(k, v[1])}</> : show(k, v)}</span>
                     ))}
                   </small>

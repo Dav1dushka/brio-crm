@@ -40,7 +40,7 @@ export function Login({ api, onSession, inviteToken }: { api: Api; onSession: (s
   return (
     <div className="auth">
       <section className="auth-pitch">
-        <div className="brand-row"><Logo size={36} /><span>Brio</span></div>
+        <div className="brand-row"><Logo size={36} onDark /><span>Brio</span></div>
         <h1>The CRM a small team actually keeps up to date.</h1>
         <p>Companies, contacts and a pipeline you drag deals across. Everyone sees changes the moment they happen, and nobody overwrites anybody.</p>
         <ul className="pitch-list">

@@ -1,6 +1,6 @@
 import { DragEvent, useMemo, useState } from "react";
 import { ApiError, atLeast, Deal, Stage } from "../api/types";
-import { ago, between, date, Empty, errorText, Errors, go, Loading, money, useApp, useData, useDebounced } from "../lib";
+import { ago, between, date, Empty, shortDate, errorText, Errors, go, Loading, money, useApp, useData, useDebounced } from "../lib";
 import { Avatar, Field, Modal } from "../ui";
 import { DealDrawer, NewDealForm } from "./DealDrawer";
 
@@ -41,6 +41,24 @@ export function Pipeline({ openId }: { openId?: string }) {
     }
   }
 
+  // touch screens and keyboards can't drag: they move a card to the end of another column
+  function moveTo(deal: Deal, stage: Stage) {
+    if (stage.id === deal.stage_id) return;
+    const target = columns.find((c) => c.stage.id === stage.id)?.deals ?? [];
+    const position = between(target[target.length - 1]?.position, undefined);
+    if (stage.kind === "lost") setLost({ deal, stage, position });
+    else move(deal, stage, position);
+  }
+
+  function onCardKey(e: { key: string; altKey: boolean; preventDefault(): void }, deal: Deal) {
+    if (e.key === "Enter") return go(`deal-${deal.id}`);
+    if (!e.altKey || (e.key !== "ArrowRight" && e.key !== "ArrowLeft") || !canMove(deal)) return;
+    e.preventDefault();
+    const list = stages.data ?? [];
+    const next = list[list.findIndex((s) => s.id === deal.stage_id) + (e.key === "ArrowRight" ? 1 : -1)];
+    if (next) moveTo(deal, next);
+  }
+
   function onDragOver(e: DragEvent, stageId: string, cards: Deal[]) {
     e.preventDefault();
     const els = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[data-card]")];
@@ -71,7 +89,7 @@ export function Pipeline({ openId }: { openId?: string }) {
       <header className="page-head">
         <div>
           <h1>Pipeline</h1>
-          <p className="muted">{money(openValue, cur)} open · drag a card to move it · closed deals stay here for 30 days</p>
+          <p className="muted">{money(openValue, cur)} open · <span className="hint-mouse">drag a card to move it</span><span className="hint-touch">pick a stage on a card to move it</span> · closed deals stay here for 30 days</p>
         </div>
         <div className="actions">
           <input type="search" placeholder="Filter deals or companies" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter deals" />
@@ -96,16 +114,23 @@ export function Pipeline({ openId }: { openId?: string }) {
                     {drop?.stage === stage.id && drop.index === i && <div className="drop-slot" />}
                     <article data-card className={`deal-card ${dragging === d.id ? "dragging" : ""}`} draggable={canMove(d)}
                       onDragStart={(e) => { e.dataTransfer.setData("text/plain", d.id); e.dataTransfer.effectAllowed = "move"; setDragging(d.id); }}
-                      onClick={() => go(`deal-${d.id}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && go(`deal-${d.id}`)}>
+                      onClick={() => go(`deal-${d.id}`)} tabIndex={0} onKeyDown={(e) => onCardKey(e, d)}
+                      aria-label={`${d.title}, ${money(d.value_cents, cur)}${canMove(d) ? ". Alt and arrow keys move it between stages" : ""}`}>
                       <strong>{d.title}</strong>
                       <span className="muted small">{d.company ?? "No company"}</span>
                       <footer>
                         <span className="value">{money(d.value_cents, cur, true)}</span>
                         <span className="muted small" title={d.stage_since ? `in this stage since ${date(d.stage_since)}` : ""}>
-                          {d.stage_kind === "open" ? ago(d.stage_since) : date(d.closed_at)}
+                          {d.stage_kind === "open" ? ago(d.stage_since) : shortDate(d.closed_at)}
                         </span>
                         <Avatar name={d.owner} size={22} />
                       </footer>
+                      {canMove(d) && (
+                        <select className="move-select" value={d.stage_id} aria-label={`Move ${d.title} to stage`}
+                          onClick={(e) => e.stopPropagation()} onChange={(e) => moveTo(d, stages.data!.find((s) => s.id === e.target.value)!)}>
+                          {stages.data!.map((s) => <option key={s.id} value={s.id}>{s.id === d.stage_id ? `Stage: ${s.name}` : `Move to ${s.name}`}</option>)}
+                        </select>
+                      )}
                     </article>
                   </div>
                 ))}
