@@ -42,8 +42,8 @@ class Ctx:
     async def audit(self, conn: asyncpg.Connection, entity: str, entity_id: UUID, action: str, changes: dict | None = None) -> None:
         await db.audit(conn, self.org_id, self.user_id, entity, entity_id, action, changes)
 
-    async def notify(self, conn: asyncpg.Connection, kind: str, **data) -> None:
-        await db.notify(conn, self.org_id, {"type": kind, "by": self.name, "by_id": str(self.user_id), **data})
+    async def notify(self, conn: asyncpg.Connection, event_type: str, **data) -> None:
+        await db.notify(conn, self.org_id, {"type": event_type, "by": self.name, "by_id": str(self.user_id), **data})
 
 
 REF_TABLES = {"company_id": "companies", "contact_id": "contacts", "deal_id": "deals", "owner_id": "users", "assignee_id": "users"}
