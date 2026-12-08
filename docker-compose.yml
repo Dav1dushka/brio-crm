@@ -1,0 +1,31 @@
+# docker compose up  ->  http://localhost:8000  (sign in as owner@brio.demo / demo-password)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: brio
+      POSTGRES_PASSWORD: brio
+      POSTGRES_DB: brio
+    volumes:
+      - brio-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brio"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://brio:brio@db:5432/brio
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string-before-going-live}
+      BRIO_SEED: ${BRIO_SEED:-1}
+    restart: unless-stopped
+
+volumes:
+  brio-db:
