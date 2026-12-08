@@ -52,12 +52,48 @@ DEALS = [
 ]
 
 
+JOINED_DAYS_AGO = [420, 380, 250, 120]  # the owner started the company, the others came later
+LOST_REASONS = ["Too expensive", "Chose a competitor", "Project postponed", "No budget this year"]
+OPEN_TASKS = [("call", "Follow-up call"), ("meeting", "Demo meeting"), ("email", "Send proposal"), ("task", "Prepare quote")]
+DONE_TASKS = [("call", "Discovery call"), ("meeting", "Kick-off meeting"), ("email", "Sent the proposal")]
+TODAY_TASKS = [("call", "Call back about the quote"), ("email", "Send the case studies"), ("task", "Update the proposal deck")]
+
+
+def today_slot(now: datetime, j: int, n: int) -> datetime:
+    """Later today if there is time left, otherwise earlier today (then it shows as due, slightly late)."""
+    later = now + timedelta(hours=1 + j * 2, minutes=15 * n)
+    return later if later.date() == now.date() else now - timedelta(hours=1 + j, minutes=15 * n)
+
+
+def plan_deal(rnd: random.Random, now: datetime) -> tuple[datetime, int, list[int], datetime | None]:
+    """When a deal was created, where it is now (stage index) and which stages it passed through.
+    Recent deals are mostly still open; older ones were won or lost, and lost ones drop out at any stage."""
+    recent = rnd.random() < 0.42
+    created = now - timedelta(days=rnd.randint(2, 75) if recent else rnd.randint(76, 365))
+    if recent:
+        target = rnd.choices([0, 1, 2, 3, 4, 5], weights=[3, 3, 3, 3, 1, 1])[0]
+    else:
+        target = rnd.choices([4, 5, 3], weights=[6, 4, 1])[0]
+    if target == 5:
+        path = list(range(rnd.randint(0, 3) + 1)) + [5]
+    elif target == 4:
+        path = [0, 1, 2, 3, 4]
+    else:
+        path = list(range(target + 1))
+    closed = None
+    if target >= 4:  # recent deals closed in the last couple of weeks, older ones a few weeks after they came in
+        closed = now - timedelta(days=rnd.randint(0, 12), hours=rnd.randint(2, 20)) if recent else created + timedelta(days=rnd.randint(7, 45))
+        closed = max(min(closed, now - timedelta(hours=2)), created + timedelta(days=1))
+    return created, target, path, closed
+
+
 async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio.demo") -> dict:
     rnd = random.Random(7)
     org_id = uuid4()
     now = datetime.now(UTC)
+    started = now - timedelta(days=JOINED_DAYS_AGO[0])
     async with db.tenant(pool, org_id) as conn:
-        await conn.execute("INSERT INTO orgs (id, name) VALUES ($1, $2)", org_id, org_name)
+        await conn.execute("INSERT INTO orgs (id, name, created_at) VALUES ($1, $2, $3)", org_id, org_name, started)
         stages = []
         for i, (name, prob, kind) in enumerate(DEFAULT_STAGES):
             stages.append(
@@ -73,25 +109,28 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
         team = [(name, email.replace("brio.demo", email_domain), role) for name, email, role in TEAM]
         users = [
             await conn.fetchval(
-                "INSERT INTO users (org_id, email, name, password_hash, role) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+                "INSERT INTO users (org_id, email, name, password_hash, role, created_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
                 org_id,
                 email,
                 name,
                 hash_password(PASSWORD),
                 role,
+                now - timedelta(days=days_ago),
             )
-            for name, email, role in team
+            for (name, email, role), days_ago in zip(team, JOINED_DAYS_AGO, strict=True)
         ]
         companies, contacts = [], []
         for name, domain, industry, city in COMPANIES:
+            since = now - timedelta(days=rnd.randint(30, 400))
             cid = await conn.fetchval(
-                "INSERT INTO companies (org_id, name, domain, industry, city, owner_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+                "INSERT INTO companies (org_id, name, domain, industry, city, owner_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
                 org_id,
                 name,
                 domain,
                 industry,
                 city,
                 rnd.choice(users),
+                since,
             )
             companies.append(cid)
             for _ in range(rnd.randint(1, 3)):
@@ -100,8 +139,8 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
                     (
                         cid,
                         await conn.fetchval(
-                            "INSERT INTO contacts (org_id, company_id, first_name, last_name, email, phone, title, owner_id) "
-                            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+                            "INSERT INTO contacts (org_id, company_id, first_name, last_name, email, phone, title, owner_id, created_at, updated_at) "
+                            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id",
                             org_id,
                             cid,
                             first,
@@ -110,67 +149,104 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
                             f"+39 3{rnd.randint(10, 99)} {rnd.randint(100, 999)} {rnd.randint(1000, 9999)}",
                             rnd.choice(["CEO", "Marketing lead", "Head of IT", "Operations", "Founder"]),
                             rnd.choice(users),
+                            since,
                         ),
                     )
                 )
-        # a year of deals: older ones mostly closed, recent ones spread over the open stages
-        for i in range(46):
+        open_deals = []
+        for i in range(64):
             cid, contact_id = rnd.choice(contacts)
-            created = now - timedelta(days=rnd.randint(3, 360))
-            age = (now - created).days
-            if age > 60:
-                target = rnd.choices([4, 5, 3], weights=[6, 3, 1])[0]
-            else:
-                target = rnd.choices([0, 1, 2, 3, 4], weights=[3, 3, 3, 2, 1])[0]
-            path = list(range(0, min(target, 3) + 1)) + ([target] if target > 3 else [])
-            closed = created + timedelta(days=rnd.randint(7, 45)) if stages[target]["kind"] != "open" else None
-            if closed and closed > now:
-                closed = now - timedelta(days=1)
+            created, target, path, closed = plan_deal(rnd, now)
+            owner = rnd.choice(users)
+            if i < len(users) + 2:  # a few fresh wins, so this month and this quarter are never empty
+                owner = users[i % len(users)]
+                target, path = 4, [0, 1, 2, 3, 4]
+                closed = now - timedelta(days=[0, min(3, now.day - 1), 12, 20, 33, 45][i], hours=2)
+                created = closed - timedelta(days=rnd.randint(14, 50))
+            kind = stages[target]["kind"]
             deal_id = await conn.fetchval(
                 """INSERT INTO deals (org_id, title, value_cents, stage_id, position, company_id, contact_id, owner_id,
-                                      expected_close, closed_at, created_at, updated_at)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11) RETURNING id""",
+                                      expected_close, closed_at, lost_reason, created_at, updated_at)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id""",
                 org_id,
-                f"{rnd.choice(DEALS)}",
+                rnd.choice(DEALS),
                 rnd.choice([2, 3, 5, 8, 12, 15, 20, 30, 45]) * 100_000 + rnd.randint(0, 9) * 10_000,
                 stages[target]["id"],
                 i * 1000.0,
                 cid,
                 contact_id,
-                rnd.choice(users),
+                owner,
                 (created + timedelta(days=rnd.randint(20, 90))).date(),
                 closed,
+                rnd.choice(LOST_REASONS) if kind == "lost" else None,
                 created,
+                closed or created,
             )
-            step_time = created
+            # stage history spread between creation and today (or the close date)
+            end = closed or now
+            step = (end - created) / max(len(path), 1)
             prev = None
-            for s in path:
+            for n, s in enumerate(path):
+                at = closed if (closed and s == target) else created + step * n
                 await conn.execute(
                     "INSERT INTO deal_stage_history (org_id, deal_id, from_stage, to_stage, changed_by, changed_at) VALUES ($1, $2, $3, $4, $5, $6)",
                     org_id,
                     deal_id,
                     prev,
                     stages[s]["id"],
-                    rnd.choice(users),
-                    min(step_time, now),
+                    owner,
+                    min(at, now),
                 )
                 prev = stages[s]["id"]
-                step_time += timedelta(days=rnd.randint(2, 10))
-            if stages[target]["kind"] == "open":
-                for kind, subject in rnd.sample(
-                    [("call", "Follow-up call"), ("meeting", "Demo meeting"), ("email", "Send proposal"), ("task", "Prepare quote")], 2
-                ):
-                    await conn.execute(
-                        "INSERT INTO activities (org_id, kind, subject, due_at, deal_id, contact_id, assignee_id, created_by) "
-                        "VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
-                        org_id,
-                        kind,
-                        subject,
-                        now + timedelta(days=rnd.randint(-3, 10), hours=rnd.randint(-4, 4)),
-                        deal_id,
-                        contact_id,
-                        rnd.choice(users),
-                    )
+            if kind == "open":
+                open_deals.append((deal_id, contact_id, owner))
+                todo = rnd.sample(OPEN_TASKS, 2)
+                done = [rnd.choice(DONE_TASKS)]
+            else:
+                todo, done = [], rnd.sample(DONE_TASKS, 2)
+            for k, subject in todo:
+                await conn.execute(
+                    "INSERT INTO activities (org_id, kind, subject, due_at, deal_id, contact_id, assignee_id, created_by, created_at) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)",
+                    org_id,
+                    k,
+                    subject,
+                    now + timedelta(days=rnd.randint(-2, 12), hours=rnd.randint(-4, 4)),
+                    deal_id,
+                    contact_id,
+                    owner,
+                    created,
+                )
+            for k, subject in done:
+                at = min(created + timedelta(days=rnd.randint(1, 6)), now - timedelta(hours=3))
+                await conn.execute(
+                    "INSERT INTO activities (org_id, kind, subject, due_at, done_at, deal_id, contact_id, assignee_id, created_by, created_at) "
+                    "VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $7, $8)",
+                    org_id,
+                    k,
+                    subject,
+                    at,
+                    deal_id,
+                    contact_id,
+                    owner,
+                    created,
+                )
+        # everybody has something on today's list when they sign in
+        for n, user in enumerate(users):
+            mine = [d for d in open_deals if d[2] == user] or open_deals
+            for j, (k, subject) in enumerate(TODAY_TASKS[:2]):
+                deal_id, contact_id, _ = mine[(n + j) % len(mine)]
+                await conn.execute(
+                    "INSERT INTO activities (org_id, kind, subject, due_at, deal_id, contact_id, assignee_id, created_by) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+                    org_id,
+                    k,
+                    subject,
+                    today_slot(now, j, n),
+                    deal_id,
+                    contact_id,
+                    user,
+                )
         await db.audit(conn, org_id, users[0], "org", org_id, "created", {"name": org_name, "seed": True})
     return {"org_id": org_id, "users": users, "login": team[0][1], "password": PASSWORD}
 
