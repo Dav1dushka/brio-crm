@@ -115,3 +115,16 @@ test("search finds deals, companies and people", async () => {
   const hits = await api.search("kyiv");
   assert.ok(hits.some((h) => h.type === "company" && /Kyiv Coffee Lab/.test(h.title)));
 });
+
+test("audit entries name their record, even after it is deleted", async () => {
+  await as("owner");
+  const stages = await api.stages();
+  const deal = await api.createDeal({ title: "Kiosk app", value_cents: 500_000 });
+  await api.moveDeal(deal.id, { version: deal.version, stage_id: stages[2].id, position: 0 });
+  const [moved] = await api.audit(deal.id);
+  assert.equal(moved.action, "moved");
+  assert.equal(moved.label, "Kiosk app");
+  assert.deepEqual(moved.changes, { stage: [stages[0].name, stages[2].name] });
+  await api.deleteDeal(deal.id);
+  assert.ok((await api.audit(deal.id)).every((e) => e.label === "Kiosk app"));
+});
