@@ -119,11 +119,29 @@ if (!/can edit this deal/.test(note)) throw new Error("rep can edit a foreign de
 if (await r.locator('.sidebar a:has-text("Audit log")').count()) throw new Error("rep sees the audit log");
 step("Sofia (rep) sees other deals read-only and no audit log");
 
+// keyboard: Alt+→ moves a focused card one stage on
+await a.bringToFront();
+await a.click('.sidebar a:has-text("Pipeline")'); await a.waitForSelector('[aria-label="Lead column"] .deal-card');
+const leadCount = await a.locator('[aria-label="Lead column"] .deal-card').count();
+await a.locator('[aria-label="Lead column"] .deal-card').first().focus();
+await a.keyboard.press("Alt+ArrowRight");
+await a.waitForFunction((n) => document.querySelectorAll('[aria-label="Lead column"] .deal-card').length === n - 1, leadCount);
+step("keyboard: Alt+→ moved a card to the next stage");
+
 // phone layout
 const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage(); watch(m, "phone");
 await m.goto(base); await m.click(".demo-user >> nth=1"); await m.waitForSelector(".kpi");
 await m.screenshot({ path: `${out}/phone-dashboard.png`, fullPage: true });
 const overflow = await m.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+await m.evaluate(() => { location.hash = "pipeline"; }); await m.waitForSelector(".move-select");
+const proposalBefore = await m.locator('[aria-label="Proposal column"] .deal-card').count();
+const proposalId = await m.locator('[aria-label="Proposal column"]').evaluate((el) => el.getAttribute("aria-label"));
+const firstSelect = m.locator('[aria-label="Lead column"] .move-select').first();
+const target = await firstSelect.locator("option", { hasText: "Move to Proposal" }).getAttribute("value");
+await firstSelect.selectOption(target);
+await m.waitForFunction((n) => document.querySelectorAll('[aria-label="Proposal column"] .deal-card').length === n + 1, proposalBefore);
+await m.screenshot({ path: `${out}/phone-pipeline.png` });
+step(`phone: a card moved by its stage picker (${proposalId})`);
 step(`phone layout, horizontal overflow ${overflow}px`);
 
 await browser.close();
