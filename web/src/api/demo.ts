@@ -105,6 +105,7 @@ function seed(): State {
     }
   }
   const openDeals: DealRow[] = [];
+  const recentLog: { at: number; by: string; id: string; action: string; changes: Record<string, unknown> }[] = []; // the team's last two weeks
   const addActivity = (deal: DealRow, kind: Activity["kind"], subject: string, due: Date, done: boolean) => s.activities.push({
     id: uid(), kind, subject, body: "", due_at: iso(due), done_at: done ? iso(due) : null, created_at: deal.created_at,
     deal_id: deal.id, contact_id: deal.contact_id, company_id: null, assignee_id: deal.owner_id, created_by: deal.owner_id!,
@@ -138,6 +139,7 @@ function seed(): State {
       lost_reason: kind === "lost" ? pick(LOST_REASONS) : null, version: 1, created_at: iso(created), updated_at: iso(closed ?? created),
     };
     s.deals.push(deal);
+    if (Date.now() - created.getTime() < days(14)) recentLog.push({ at: created.getTime(), by: s.users.find((u) => u.id === owner)!.name, id: deal.id, action: "created", changes: { title: deal.title } });
     const end = (closed ?? now()).getTime();
     const step = (end - created.getTime()) / path.length;
     const by = s.users.find((u) => u.id === owner)!.name;
@@ -146,6 +148,7 @@ function seed(): State {
       const stage = s.stages[st];
       const at = closed && st === target ? closed.getTime() : created.getTime() + step * n;
       s.history.push({ deal_id: deal.id, to_id: stage.id, changed_at: iso(new Date(Math.min(at, Date.now()))), from_stage: prev?.name ?? null, to_stage: stage.name, by });
+      if (prev && Date.now() - at < days(14)) recentLog.push({ at: Math.min(at, Date.now()), by, id: deal.id, action: "moved", changes: { stage: [prev.name, stage.name] } });
       prev = stage;
     });
     if (kind === "open") {
@@ -169,6 +172,9 @@ function seed(): State {
     });
   });
   s.audit.push({ id: s.nextAudit++, entity: "org", entity_id: s.org.id, action: "created", changes: { name: s.org.name }, at: s.org.created_at!, user_name: TEAM[0][0] });
+  for (const e of recentLog.sort((a, b) => a.at - b.at)) {
+    s.audit.unshift({ id: s.nextAudit++, entity: "deal", entity_id: e.id, action: e.action, changes: e.changes, at: iso(new Date(e.at)), user_name: e.by });
+  }
   s.me = null;
   return s;
 }
@@ -486,7 +492,7 @@ export function demoApi(): Api {
       const c = s.contacts.find((x) => x.id === id);
       if (!c) throw new ApiError(404, "contact not found");
       s.contacts = s.contacts.filter((x) => x.id !== id);
-      audit(s, u, "contact", id, "deleted"); save(s); emit({ type: "contact.deleted", id, title: `${c.first_name} ${c.last_name}`.trim(), by: u.name, by_id: u.id });
+      audit(s, u, "contact", id, "deleted", { name: `${c.first_name} ${c.last_name}`.trim() }); save(s); emit({ type: "contact.deleted", id, title: `${c.first_name} ${c.last_name}`.trim(), by: u.name, by_id: u.id });
     },
     async exportContacts() {
       const s = load();
@@ -696,7 +702,21 @@ export function demoApi(): Api {
     },
     async audit(entityId) {
       const s = load(); require(me(s), "manager");
-      return clone(s.audit.filter((a) => !entityId || a.entity_id === entityId).slice(0, 100));
+      // what each entry is about: the record's current name, or the name it had when it was deleted
+      const label = (a: AuditEntry): string | null => {
+        const now = a.entity === "deal" ? s.deals.find((x) => x.id === a.entity_id)?.title
+          : a.entity === "company" ? s.companies.find((x) => x.id === a.entity_id)?.name
+          : a.entity === "contact" && a.action !== "imported" ? (() => { const x = s.contacts.find((y) => y.id === a.entity_id); return x ? `${x.first_name} ${x.last_name}`.trim() : undefined; })()
+          : a.entity === "activity" ? s.activities.find((x) => x.id === a.entity_id)?.subject
+          : a.entity === "user" ? s.users.find((x) => x.id === a.entity_id)?.name
+          : a.entity === "invite" ? s.invites.find((x) => x.id === a.entity_id)?.email : undefined;
+        if (now) return now;
+        // deleted: the name it had in its own "created" or "deleted" entry
+        const own = s.audit.find((x) => x.entity_id === a.entity_id && x.entity === a.entity && (x.action === "created" || x.action === "deleted"));
+        const ch = (own?.changes ?? {}) as Record<string, unknown>;
+        return (["title", "name", "subject", "email"].map((k) => ch[k]).find((v) => typeof v === "string") as string | undefined) ?? null;
+      };
+      return clone(s.audit.filter((a) => !entityId || a.entity_id === entityId).slice(0, 100).map((a) => ({ ...a, label: label(a) })));
     },
 
     live(onEvent, onStatus) {

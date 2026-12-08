@@ -51,7 +51,7 @@ export interface Dashboard {
   funnel: { name: string; position: number; reached: number }[];
 }
 
-export interface AuditEntry { id: number; entity: string; entity_id: string; action: string; changes: Record<string, unknown>; at: string; user_name: string | null }
+export interface AuditEntry { id: number; entity: string; entity_id: string; action: string; changes: Record<string, unknown>; at: string; user_name: string | null; label?: string | null }
 export interface SearchHit { type: "company" | "contact" | "deal"; id: string; title: string; subtitle: string; score: number }
 export interface Page<T> { items: T[]; total: number }
 export interface ImportResult { created: number; updated: number; errors: { line: number; error: string }[] }
