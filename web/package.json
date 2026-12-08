@@ -1,0 +1,25 @@
+{
+  "name": "brio-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs --serve",
+    "build": "node build.mjs",
+    "build:demo": "node build.mjs --demo",
+    "typecheck": "tsc --noEmit",
+    "dev:demo": "node build.mjs --serve --demo",
+    "test": "node test/run.mjs",
+    "e2e": "node e2e/demo.e2e.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0",
+    "playwright": "^1.50.0"
+  }
+}
