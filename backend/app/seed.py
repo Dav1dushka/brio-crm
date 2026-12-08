@@ -154,6 +154,7 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
                     )
                 )
         open_deals = []
+        recent_log = []  # the last two weeks of the team's work, for the audit log
         for i in range(64):
             cid, contact_id = rnd.choice(contacts)
             created, target, path, closed = plan_deal(rnd, now)
@@ -164,12 +165,13 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
                 closed = now - timedelta(days=[0, min(3, now.day - 1), 12, 20, 33, 45][i], hours=2)
                 created = closed - timedelta(days=rnd.randint(14, 50))
             kind = stages[target]["kind"]
+            title = rnd.choice(DEALS)
             deal_id = await conn.fetchval(
                 """INSERT INTO deals (org_id, title, value_cents, stage_id, position, company_id, contact_id, owner_id,
                                       expected_close, closed_at, lost_reason, created_at, updated_at)
                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id""",
                 org_id,
-                rnd.choice(DEALS),
+                title,
                 rnd.choice([2, 3, 5, 8, 12, 15, 20, 30, 45]) * 100_000 + rnd.randint(0, 9) * 10_000,
                 stages[target]["id"],
                 i * 1000.0,
@@ -185,9 +187,14 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
             # stage history spread between creation and today (or the close date)
             end = closed or now
             step = (end - created) / max(len(path), 1)
+            if now - created < timedelta(days=14):
+                recent_log.append((created, owner, deal_id, "created", {"title": title}))
             prev = None
             for n, s in enumerate(path):
                 at = closed if (closed and s == target) else created + step * n
+                if n and now - at < timedelta(days=14):
+                    moved = {"stage": [DEFAULT_STAGES[path[n - 1]][0], DEFAULT_STAGES[s][0]]}
+                    recent_log.append((min(at, now), owner, deal_id, "moved", moved))
                 await conn.execute(
                     "INSERT INTO deal_stage_history (org_id, deal_id, from_stage, to_stage, changed_by, changed_at) VALUES ($1, $2, $3, $4, $5, $6)",
                     org_id,
@@ -247,7 +254,23 @@ async def seed(pool, org_name: str = "Aurora Digital", email_domain: str = "brio
                     contact_id,
                     user,
                 )
-        await db.audit(conn, org_id, users[0], "org", org_id, "created", {"name": org_name, "seed": True})
+        await conn.execute(
+            "INSERT INTO audit_log (org_id, user_id, entity, entity_id, action, changes, at) VALUES ($1, $2, 'org', $1, 'created', $3, $4)",
+            org_id,
+            users[0],
+            {"name": org_name, "seed": True},
+            started,
+        )
+        for at, user, entity_id, action, changes in sorted(recent_log, key=lambda e: e[0]):
+            await conn.execute(
+                "INSERT INTO audit_log (org_id, user_id, entity, entity_id, action, changes, at) VALUES ($1, $2, 'deal', $3, $4, $5, $6)",
+                org_id,
+                user,
+                entity_id,
+                action,
+                changes,
+                at,
+            )
     return {"org_id": org_id, "users": users, "login": team[0][1], "password": PASSWORD}
 
 
