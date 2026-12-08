@@ -202,8 +202,24 @@ async def audit_log(entity: str | None = None, entity_id: UUID | None = None, li
     c.require("manager")
     async with c.tx() as conn:
         rows = await conn.fetch(
-            """SELECT a.id, a.entity, a.entity_id, a.action, a.changes, a.at, u.name AS user_name
-               FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+            """SELECT a.id, a.entity, a.entity_id, a.action, a.changes, a.at, u.name AS user_name,
+                      -- what the entry is about: the record's current name, or the name it had when it was deleted
+                      coalesce(d.title, co.name, nullif(trim(ct.first_name || ' ' || ct.last_name), ''), ac.subject, tu.name, ti.email, gone.name)
+                          AS label
+               FROM audit_log a
+               LEFT JOIN users u ON u.id = a.user_id
+               LEFT JOIN deals d ON a.entity = 'deal' AND d.id = a.entity_id
+               LEFT JOIN companies co ON a.entity = 'company' AND co.id = a.entity_id
+               LEFT JOIN contacts ct ON a.entity = 'contact' AND a.action <> 'imported' AND ct.id = a.entity_id
+               LEFT JOIN activities ac ON a.entity = 'activity' AND ac.id = a.entity_id
+               LEFT JOIN users tu ON a.entity = 'user' AND tu.id = a.entity_id
+               LEFT JOIN invites ti ON a.entity = 'invite' AND ti.id = a.entity_id
+               LEFT JOIN LATERAL (
+                   SELECT coalesce(x.changes->>'title', x.changes->>'name', x.changes->>'subject', x.changes->>'email') AS name
+                   FROM audit_log x
+                   WHERE x.entity_id = a.entity_id AND x.entity = a.entity AND x.action IN ('created', 'deleted')
+                   ORDER BY x.id DESC LIMIT 1
+               ) gone ON true
                WHERE ($1::text IS NULL OR a.entity = $1) AND ($2::uuid IS NULL OR a.entity_id = $2)
                ORDER BY a.at DESC, a.id DESC LIMIT $3""",
             entity,
