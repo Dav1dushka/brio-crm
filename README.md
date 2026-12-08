@@ -12,12 +12,12 @@ A sales CRM for a small team, end to end: companies and contacts, a pipeline you
 
 ## What it does
 
-- **Pipeline**: deals on a board by stage (Lead → Qualified → Proposal → Negotiation → Won / Lost), drag and drop with optimistic moves that roll back if the server refuses. Moving to *Lost* asks for a reason. Filter by text or "only mine".
+- **Pipeline**: deals on a board by stage (Lead → Qualified → Proposal → Negotiation → Won / Lost), drag and drop with optimistic moves that roll back if the server refuses. Moving to *Lost* asks for a reason. On a phone each card has a stage picker; with a keyboard, `Alt + ←/→` moves the focused card. Filter by text or "only mine".
 - **Deal drawer**: edit the deal, click through stages, log calls, meetings, emails, tasks and notes, see the full stage history.
 - **Companies and contacts** with search and paging, a company page with its people and deals, **CSV import** (upsert by email, line-by-line errors) and export.
 - **Tasks**: today, overdue, upcoming and done, yours or the whole team's.
 - **Dashboard**: weighted forecast (open value × stage probability), open pipeline, won this month, 90-day win rate and days to win, revenue by month, a stage funnel with conversion, this quarter's leaderboard.
-- **Team**: four roles, invite links, role changes and deactivation. **Audit log** of every change with before → after values.
+- **Team**: four roles, invite links, role changes and deactivation. **Audit log** of every change with before → after values, naming the record even after it was deleted.
 - **Search everywhere** with `Ctrl K` / `⌘K`: companies, people and deals, best matches first.
 
 ## How it works
@@ -68,9 +68,9 @@ npm run dev:demo                        # or: everything in the browser, no back
 ## Tests
 
 ```bash
-cd backend && pytest        # 33 tests against a real PostgreSQL: auth, tenancy isolation, roles, conflicts, CSV, live events
-cd web && npm test          # 15 tests: helpers, CSV parser, the demo API's business rules
-cd web && npm run e2e       # 12-step browser run: drag & drop, a conflict between two tabs, live updates, search, roles, phone layout
+cd backend && pytest        # 34 tests against a real PostgreSQL: auth, tenancy isolation, roles, conflicts, CSV, live events
+cd web && npm test          # 16 tests: helpers, CSV parser, the demo API's business rules
+cd web && npm run e2e       # 14-step browser run: drag & drop, a conflict between two tabs, live updates, search, roles, keyboard and phone moves
 ```
 
 CI runs ruff, the backend tests on PostgreSQL 16, typecheck, web tests and the build, then starts the whole `docker compose` stack and signs in through it.
