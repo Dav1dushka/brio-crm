@@ -217,4 +217,10 @@ def test_seed_builds_a_believable_org(client):
     report = acc.ok("get", "/api/reports/dashboard")
     assert report["kpi"]["open_deals"] > 5
     assert sum(m["won_cents"] for m in report["months"]) > 0
-    assert len(acc.ok("get", "/api/members")) == 4
+    assert report["kpi"]["won_this_month_cents"] > 0, "a few fresh wins so the month is never empty"
+    assert report["kpi"]["my_tasks_today"] > 0, "everyone has something on today's list"
+    reached = [f["reached"] for f in report["funnel"]]
+    assert reached == sorted(reached, reverse=True), "the funnel only narrows"
+    members = acc.ok("get", "/api/members")
+    assert len(members) == 4
+    assert len({m["created_at"][:10] for m in members}) == 4, "people joined on different days"
