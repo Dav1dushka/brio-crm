@@ -148,6 +148,18 @@ def test_audit_log_records_who_changed_what(owner):
     assert [e["action"] for e in entries] == ["updated", "created"]
     assert entries[0]["changes"] == {"name": ["Before", "After"]}
     assert entries[0]["user_name"] == owner.user["name"]
+    assert entries[0]["label"] == "After", "entries name the record they are about"
+
+
+def test_audit_log_reads_like_a_story(owner, stages):
+    deal = owner.ok("post", "/api/deals", {"title": "Mobile app", "value_cents": 9_000_00}, status=201)
+    owner.ok("post", f"/api/deals/{deal['id']}/move", {"version": 1, "stage_id": stages["Proposal"]["id"], "position": 0})
+    moved = owner.ok("get", f"/api/audit?entity_id={deal['id']}")[0]
+    assert moved["action"] == "moved" and moved["changes"] == {"stage": ["Lead", "Proposal"]}, "stage names, not ids"
+    assert moved["label"] == "Mobile app"
+    owner.ok("delete", f"/api/deals/{deal['id']}", status=204)
+    gone = owner.ok("get", f"/api/audit?entity_id={deal['id']}")
+    assert {e["label"] for e in gone} == {"Mobile app"}, "a deleted record keeps its name in the log"
 
 
 def test_live_events_reach_only_the_same_organisation(client):
