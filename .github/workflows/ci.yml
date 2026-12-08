@@ -26,3 +26,31 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q -ra
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: compose up (Postgres + API + seeded demo)
+        run: docker compose up -d --build --wait
+      - name: health, the built app and a real sign-in
+        run: |
+          curl -fs localhost:8000/api/health
+          curl -fs localhost:8000/ | grep -q '<div id="root">'
+          curl -fs -X POST localhost:8000/api/auth/login -H 'content-type: application/json' \
+            -d '{"email":"owner@brio.demo","password":"demo-password"}' | grep -q access_token
+      - if: failure()
+        run: docker compose logs
